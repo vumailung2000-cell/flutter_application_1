@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 void main() {
@@ -5,6 +7,13 @@ void main() {
 }
 
 enum PeakFilter { all, checkedIn, unchecked }
+
+enum InuyashaSceneState {
+  readyToDepart,
+  celebrating,
+  summitCompleted,
+  searchEmpty,
+}
 
 class MountainPeak {
   MountainPeak({
@@ -55,6 +64,7 @@ class _XiaobaiyueHomePageState extends State<XiaobaiyueHomePage> {
   late final List<MountainPeak> _peaks;
   String _searchQuery = '';
   PeakFilter _filter = PeakFilter.all;
+  String? _lastCheckedPeakName;
 
   @override
   void initState() {
@@ -90,10 +100,32 @@ class _XiaobaiyueHomePageState extends State<XiaobaiyueHomePage> {
     }).toList();
   }
 
+  InuyashaSceneState _resolveSceneState({
+    required int checkedCount,
+    required int totalCount,
+    required bool hasVisiblePeaks,
+  }) {
+    if (!hasVisiblePeaks) {
+      return InuyashaSceneState.searchEmpty;
+    }
+    if (totalCount > 0 && checkedCount >= totalCount) {
+      return InuyashaSceneState.summitCompleted;
+    }
+    if (checkedCount > 0) {
+      return InuyashaSceneState.celebrating;
+    }
+    return InuyashaSceneState.readyToDepart;
+  }
+
   void _toggleCheckIn(MountainPeak peak) {
     setState(() {
       peak.isCheckedIn = !peak.isCheckedIn;
       peak.checkedInAt = peak.isCheckedIn ? DateTime.now() : null;
+      if (peak.isCheckedIn) {
+        _lastCheckedPeakName = peak.name;
+      } else if (_lastCheckedPeakName == peak.name) {
+        _lastCheckedPeakName = null;
+      }
     });
   }
 
@@ -135,6 +167,7 @@ class _XiaobaiyueHomePageState extends State<XiaobaiyueHomePage> {
         peak.isCheckedIn = false;
         peak.checkedInAt = null;
       }
+      _lastCheckedPeakName = null;
     });
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -176,6 +209,11 @@ class _XiaobaiyueHomePageState extends State<XiaobaiyueHomePage> {
     final uncheckedCount = totalCount - checkedCount;
     final progress = totalCount == 0 ? 0.0 : checkedCount / totalCount;
     final visiblePeaks = _filteredPeaks;
+    final sceneState = _resolveSceneState(
+      checkedCount: checkedCount,
+      totalCount: totalCount,
+      hasVisiblePeaks: visiblePeaks.isNotEmpty,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -217,14 +255,16 @@ class _XiaobaiyueHomePageState extends State<XiaobaiyueHomePage> {
           child: Column(
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    _ProgressCard(
+                    _StatusIllustrationCard(
+                      sceneState: sceneState,
                       checkedCount: checkedCount,
                       totalCount: totalCount,
                       progress: progress,
+                      lastCheckedPeakName: _lastCheckedPeakName,
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -272,7 +312,7 @@ class _XiaobaiyueHomePageState extends State<XiaobaiyueHomePage> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     SegmentedButton<PeakFilter>(
                       showSelectedIcon: false,
                       segments: <ButtonSegment<PeakFilter>>[
@@ -335,62 +375,631 @@ class _XiaobaiyueHomePageState extends State<XiaobaiyueHomePage> {
   }
 }
 
-class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({
+class _StatusIllustrationCard extends StatelessWidget {
+  const _StatusIllustrationCard({
+    required this.sceneState,
     required this.checkedCount,
     required this.totalCount,
     required this.progress,
+    required this.lastCheckedPeakName,
   });
 
+  final InuyashaSceneState sceneState;
   final int checkedCount;
   final int totalCount;
   final double progress;
+  final String? lastCheckedPeakName;
+
+  String get _sceneCaption {
+    switch (sceneState) {
+      case InuyashaSceneState.readyToDepart:
+        return '犬夜叉・林道整裝出發';
+      case InuyashaSceneState.celebrating:
+        return '犬夜叉・登頂熱血歡呼';
+      case InuyashaSceneState.summitCompleted:
+        return '犬夜叉・群峰完登制霸';
+      case InuyashaSceneState.searchEmpty:
+        return '犬夜叉・疑惑尋路中';
+    }
+  }
+
+  String get _sceneMessage {
+    switch (sceneState) {
+      case InuyashaSceneState.readyToDepart:
+        return '林間山徑已經在前方展開！挑選第一座台灣小百岳，按下「打卡」出發吧。';
+      case InuyashaSceneState.celebrating:
+        if (lastCheckedPeakName != null) {
+          return '太漂亮了！成功攻克「$lastCheckedPeakName」，已累計完登 $checkedCount 座，繼續邁向下一座高峰！';
+        }
+        return '氣勢正旺！目前已完成 $checkedCount / $totalCount 座小百岳，保持節奏穩步前行！';
+      case InuyashaSceneState.summitCompleted:
+        return '100% 全數制霸！站在雲海之巔迎著山風，這百座台灣小百岳的足跡全是你的榮耀！';
+      case InuyashaSceneState.searchEmpty:
+        return '咦？這條山路好像找不到目標⋯⋯試著更換搜尋關鍵字或切回「全部」篩選看看吧！';
+    }
+  }
+
+  Color get _accentColor {
+    switch (sceneState) {
+      case InuyashaSceneState.readyToDepart:
+        return const Color(0xFF155E4B);
+      case InuyashaSceneState.celebrating:
+        return const Color(0xFFB91C1C);
+      case InuyashaSceneState.summitCompleted:
+        return const Color(0xFFB45309);
+      case InuyashaSceneState.searchEmpty:
+        return const Color(0xFF475569);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final percentage = (progress * 100).toStringAsFixed(0);
+    final isCompact = MediaQuery.of(context).size.width < 560;
+
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: const Color(0xFFE5E7EB)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: <Widget>[
-              const Text(
-                '完登進度總覽',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF475569),
-                ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: isCompact ? 110 : 148,
+              height: isCompact ? 88 : 104,
+              child: CustomPaint(
+                painter: _InuyashaScenePainter(sceneState: sceneState),
               ),
-              Text(
-                '$checkedCount / $totalCount 座（$percentage%）',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: Color(0xFF155E4B),
-                ),
-              ),
-            ],
+            ),
           ),
-          const SizedBox(height: 10),
-          LinearProgressIndicator(
-            value: progress,
-            minHeight: 10,
-            borderRadius: BorderRadius.circular(999),
-            backgroundColor: const Color(0xFFE6EBE8),
-            color: const Color(0xFF155E4B),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        _sceneCaption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: _accentColor,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$checkedCount / $totalCount 座（$percentage%）',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF155E4B),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _sceneMessage,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    height: 1.4,
+                    color: Color(0xFF334155),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 8,
+                  borderRadius: BorderRadius.circular(999),
+                  backgroundColor: const Color(0xFFE6EBE8),
+                  color: const Color(0xFF155E4B),
+                ),
+              ],
+            ),
           ),
         ],
       ),
     );
+  }
+}
+
+class _InuyashaScenePainter extends CustomPainter {
+  const _InuyashaScenePainter({required this.sceneState});
+
+  final InuyashaSceneState sceneState;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    canvas.save();
+    canvas.clipRect(rect);
+
+    _paintBackdrop(canvas, size);
+    _paintCharacter(canvas, size);
+    _paintContextEffects(canvas, size);
+
+    final borderPaint = Paint()
+      ..color = const Color(0x220F172A)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    canvas.drawRect(rect.deflate(0.75), borderPaint);
+
+    canvas.restore();
+  }
+
+  void _paintBackdrop(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final List<Color> skyColors = switch (sceneState) {
+      InuyashaSceneState.readyToDepart => const <Color>[
+          Color(0xFFD6EFE4),
+          Color(0xFFF3FBF7),
+        ],
+      InuyashaSceneState.celebrating => const <Color>[
+          Color(0xFFFFE4C4),
+          Color(0xFFFFF7ED),
+        ],
+      InuyashaSceneState.summitCompleted => const <Color>[
+          Color(0xFFFDE68A),
+          Color(0xFFFCA5A5),
+        ],
+      InuyashaSceneState.searchEmpty => const <Color>[
+          Color(0xFFE2E8F0),
+          Color(0xFFF8FAFC),
+        ],
+    };
+
+    final skyPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: skyColors,
+      ).createShader(Offset.zero & size);
+    canvas.drawRect(Offset.zero & size, skyPaint);
+
+    if (sceneState == InuyashaSceneState.summitCompleted) {
+      final sunPaint = Paint()..color = const Color(0xCCFFFBEB);
+      canvas.drawCircle(Offset(w * 0.78, h * 0.28), h * 0.22, sunPaint);
+    } else if (sceneState == InuyashaSceneState.celebrating) {
+      final rayPaint = Paint()
+        ..color = const Color(0x44FDBA74)
+        ..strokeWidth = 2.0;
+      final center = Offset(w * 0.48, h * 0.45);
+      for (int i = 0; i < 10; i++) {
+        final angle = (i * math.pi) / 5;
+        final start = Offset(
+          center.dx + math.cos(angle) * w * 0.18,
+          center.dy + math.sin(angle) * h * 0.20,
+        );
+        final end = Offset(
+          center.dx + math.cos(angle) * w * 0.56,
+          center.dy + math.sin(angle) * h * 0.56,
+        );
+        canvas.drawLine(start, end, rayPaint);
+      }
+    }
+
+    final farMountainColor = switch (sceneState) {
+      InuyashaSceneState.readyToDepart => const Color(0xFF7BB39D),
+      InuyashaSceneState.celebrating => const Color(0xFF93C5FD),
+      InuyashaSceneState.summitCompleted => const Color(0xFF9A3412),
+      InuyashaSceneState.searchEmpty => const Color(0xFF94A3B8),
+    };
+
+    final farHill = Path()
+      ..moveTo(0, h)
+      ..lineTo(0, h * 0.66)
+      ..lineTo(w * 0.22, h * 0.44)
+      ..lineTo(w * 0.42, h * 0.60)
+      ..lineTo(w * 0.70, h * 0.38)
+      ..lineTo(w, h * 0.58)
+      ..lineTo(w, h)
+      ..close();
+    canvas.drawPath(farHill, Paint()..color = farMountainColor);
+
+    if (sceneState == InuyashaSceneState.readyToDepart) {
+      final treePaint = Paint()..color = const Color(0xFF1E5641);
+      _drawPineTree(canvas, Offset(w * 0.14, h * 0.78), h * 0.34, treePaint);
+      _drawPineTree(canvas, Offset(w * 0.87, h * 0.80), h * 0.30, treePaint);
+
+      final trailFloor = Path()
+        ..moveTo(0, h)
+        ..lineTo(0, h * 0.78)
+        ..quadraticBezierTo(w * 0.5, h * 0.70, w, h * 0.80)
+        ..lineTo(w, h)
+        ..close();
+      canvas.drawPath(trailFloor, Paint()..color = const Color(0xFF2E7D5B));
+
+      final pathRibbon = Path()
+        ..moveTo(w * 0.34, h)
+        ..quadraticBezierTo(w * 0.48, h * 0.83, w * 0.62, h * 0.77)
+        ..lineTo(w * 0.70, h * 0.78)
+        ..quadraticBezierTo(w * 0.58, h * 0.86, w * 0.56, h)
+        ..close();
+      canvas.drawPath(pathRibbon, Paint()..color = const Color(0xFFE7D3B0));
+    } else if (sceneState == InuyashaSceneState.summitCompleted) {
+      final cloudPaint = Paint()..color = const Color(0xDDF8FAFC);
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(w * 0.22, h * 0.77), width: w * 0.48, height: h * 0.20),
+        cloudPaint,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(w * 0.74, h * 0.75), width: w * 0.52, height: h * 0.22),
+        cloudPaint,
+      );
+
+      final summitRock = Path()
+        ..moveTo(w * 0.16, h)
+        ..lineTo(w * 0.30, h * 0.76)
+        ..lineTo(w * 0.66, h * 0.74)
+        ..lineTo(w * 0.80, h)
+        ..close();
+      canvas.drawPath(summitRock, Paint()..color = const Color(0xFF475569));
+    } else {
+      final groundColor = sceneState == InuyashaSceneState.searchEmpty
+          ? const Color(0xFFCBD5E1)
+          : const Color(0xFF4D7C66);
+      canvas.drawRect(
+        Rect.fromLTWH(0, h * 0.78, w, h * 0.22),
+        Paint()..color = groundColor,
+      );
+    }
+  }
+
+  void _drawPineTree(
+    Canvas canvas,
+    Offset base,
+    double height,
+    Paint paint,
+  ) {
+    final halfW = height * 0.42;
+    final top = Offset(base.dx, base.dy - height);
+    final tree = Path()
+      ..moveTo(top.dx, top.dy)
+      ..lineTo(base.dx - halfW, base.dy)
+      ..lineTo(base.dx + halfW, base.dy)
+      ..close();
+    canvas.drawPath(tree, paint);
+  }
+
+  void _paintCharacter(Canvas canvas, Size size) {
+    final cx = size.width * 0.48;
+    final cy = size.height * 0.56;
+    final scale = size.height / 104.0;
+
+    canvas.save();
+    canvas.translate(cx, cy);
+    canvas.scale(scale);
+
+    if (sceneState == InuyashaSceneState.searchEmpty) {
+      canvas.rotate(-0.06);
+    }
+
+    final outline = Paint()
+      ..color = const Color(0xFF1E293B)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeJoin = StrokeJoin.round;
+
+    final windOffset = sceneState == InuyashaSceneState.summitCompleted ? 9.0 : 2.0;
+    final backHair = Path()
+      ..moveTo(-18, -16)
+      ..quadraticBezierTo(-26 - windOffset * 0.5, 6, -21 - windOffset, 22)
+      ..lineTo(-10, 14)
+      ..lineTo(12, 14)
+      ..lineTo(22 + windOffset * 0.5, 21)
+      ..quadraticBezierTo(25 + windOffset * 0.3, 4, 18, -16)
+      ..close();
+    canvas.drawPath(backHair, Paint()..color = const Color(0xFFF1F5F9));
+    canvas.drawPath(backHair, outline);
+
+    if (sceneState == InuyashaSceneState.readyToDepart ||
+        sceneState == InuyashaSceneState.summitCompleted) {
+      final scabbard = Path()
+        ..moveTo(-24, -22)
+        ..lineTo(-19, -25)
+        ..lineTo(22, 26)
+        ..lineTo(17, 29)
+        ..close();
+      canvas.drawPath(scabbard, Paint()..color = const Color(0xFF475569));
+      canvas.drawPath(scabbard, outline);
+      canvas.drawCircle(
+        const Offset(-22, -24),
+        4.0,
+        Paint()..color = const Color(0xFFFDE68A),
+      );
+      canvas.drawCircle(const Offset(-22, -24), 4.0, outline);
+    }
+
+    final robeWave = sceneState == InuyashaSceneState.summitCompleted ? 6.0 : 0.0;
+    final robe = Path()
+      ..moveTo(-16, 4)
+      ..lineTo(-24 - robeWave * 0.4, 38)
+      ..lineTo(24 + robeWave, 38)
+      ..lineTo(16, 4)
+      ..close();
+    canvas.drawPath(robe, Paint()..color = const Color(0xFFDC2626));
+    canvas.drawPath(robe, outline);
+
+    final collar = Path()
+      ..moveTo(-9, 4)
+      ..lineTo(0, 18)
+      ..lineTo(9, 4)
+      ..close();
+    canvas.drawPath(collar, Paint()..color = const Color(0xFFFFFFFF));
+    canvas.drawPath(collar, outline);
+
+    final sash = Rect.fromLTWH(-18, 25, 36 + robeWave * 0.3, 5);
+    canvas.drawRect(sash, Paint()..color = const Color(0xFF1E293B));
+
+    _paintArms(canvas, outline);
+
+    final beadPaint = Paint()..color = const Color(0xFF475569);
+    for (int i = -2; i <= 2; i++) {
+      canvas.drawCircle(Offset(i * 4.2, 6.0 + (i.abs() * -0.5)), 1.9, beadPaint);
+    }
+
+    final face = Path()
+      ..moveTo(-14, -14)
+      ..lineTo(-13, -1)
+      ..quadraticBezierTo(0, 10, 13, -1)
+      ..lineTo(14, -14)
+      ..close();
+    canvas.drawPath(face, Paint()..color = const Color(0xFFFFE4CC));
+    canvas.drawPath(face, outline);
+
+    final earDroop = sceneState == InuyashaSceneState.searchEmpty ? 3.5 : 0.0;
+    _paintDogEar(
+      canvas: canvas,
+      tip: Offset(-16, -30 + earDroop),
+      baseOuter: const Offset(-18, -15),
+      baseInner: const Offset(-7, -20),
+      outline: outline,
+    );
+    _paintDogEar(
+      canvas: canvas,
+      tip: Offset(16, -30 - (earDroop * 0.3)),
+      baseOuter: const Offset(18, -15),
+      baseInner: const Offset(7, -20),
+      outline: outline,
+    );
+
+    final bangs = Path()
+      ..moveTo(-16, -13)
+      ..quadraticBezierTo(-14, -27, 0, -27)
+      ..quadraticBezierTo(14, -27, 16, -13)
+      ..lineTo(11, -7)
+      ..lineTo(7, -14)
+      ..lineTo(2, -5)
+      ..lineTo(0, -13)
+      ..lineTo(-4, -5)
+      ..lineTo(-8, -14)
+      ..lineTo(-11, -7)
+      ..close();
+    canvas.drawPath(bangs, Paint()..color = const Color(0xFFF8FAFC));
+    canvas.drawPath(bangs, outline);
+
+    _paintFacialExpression(canvas, outline);
+
+    canvas.restore();
+  }
+
+  void _paintArms(Canvas canvas, Paint outline) {
+    final sleevePaint = Paint()..color = const Color(0xFFDC2626);
+    final skinPaint = Paint()..color = const Color(0xFFFFE4CC);
+
+    switch (sceneState) {
+      case InuyashaSceneState.celebrating:
+        final leftArm = Path()
+          ..moveTo(-15, 8)
+          ..lineTo(-27, -4)
+          ..lineTo(-22, -8)
+          ..lineTo(-12, 13)
+          ..close();
+        canvas.drawPath(leftArm, sleevePaint);
+        canvas.drawPath(leftArm, outline);
+        canvas.drawCircle(const Offset(-25, -7), 3.6, skinPaint);
+        canvas.drawCircle(const Offset(-25, -7), 3.6, outline);
+
+        final rightArm = Path()
+          ..moveTo(15, 8)
+          ..lineTo(27, -6)
+          ..lineTo(22, -10)
+          ..lineTo(12, 13)
+          ..close();
+        canvas.drawPath(rightArm, sleevePaint);
+        canvas.drawPath(rightArm, outline);
+        canvas.drawCircle(const Offset(25, -9), 3.6, skinPaint);
+        canvas.drawCircle(const Offset(25, -9), 3.6, outline);
+      case InuyashaSceneState.readyToDepart:
+      case InuyashaSceneState.summitCompleted:
+      case InuyashaSceneState.searchEmpty:
+        final leftArm = Path()
+          ..moveTo(-15, 7)
+          ..lineTo(-22, 22)
+          ..lineTo(-16, 24)
+          ..lineTo(-11, 13)
+          ..close();
+        canvas.drawPath(leftArm, sleevePaint);
+        canvas.drawPath(leftArm, outline);
+        canvas.drawCircle(const Offset(-19, 24), 3.2, skinPaint);
+        canvas.drawCircle(const Offset(-19, 24), 3.2, outline);
+
+        final rightArm = Path()
+          ..moveTo(15, 7)
+          ..lineTo(22, 22)
+          ..lineTo(16, 24)
+          ..lineTo(11, 13)
+          ..close();
+        canvas.drawPath(rightArm, sleevePaint);
+        canvas.drawPath(rightArm, outline);
+        canvas.drawCircle(const Offset(19, 24), 3.2, skinPaint);
+        canvas.drawCircle(const Offset(19, 24), 3.2, outline);
+    }
+  }
+
+  void _paintDogEar({
+    required Canvas canvas,
+    required Offset tip,
+    required Offset baseOuter,
+    required Offset baseInner,
+    required Paint outline,
+  }) {
+    final outerEar = Path()
+      ..moveTo(baseOuter.dx, baseOuter.dy)
+      ..lineTo(tip.dx, tip.dy)
+      ..lineTo(baseInner.dx, baseInner.dy)
+      ..close();
+    canvas.drawPath(outerEar, Paint()..color = const Color(0xFFF8FAFC));
+    canvas.drawPath(outerEar, outline);
+
+    final innerTip = Offset.lerp(baseOuter, tip, 0.72)!;
+    final innerLeft = Offset.lerp(baseOuter, baseInner, 0.30)!;
+    final innerRight = Offset.lerp(baseOuter, baseInner, 0.75)!;
+    final innerEar = Path()
+      ..moveTo(innerLeft.dx, innerLeft.dy)
+      ..lineTo(innerTip.dx, innerTip.dy)
+      ..lineTo(innerRight.dx, innerRight.dy)
+      ..close();
+    canvas.drawPath(innerEar, Paint()..color = const Color(0xFFFDA4AF));
+  }
+
+  void _paintFacialExpression(Canvas canvas, Paint outline) {
+    final browPaint = Paint()
+      ..color = const Color(0xFF1E293B)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5
+      ..strokeCap = StrokeCap.round;
+
+    if (sceneState == InuyashaSceneState.celebrating) {
+      final happyEye = Path()
+        ..moveTo(-9, -6)
+        ..quadraticBezierTo(-6, -10, -3, -6)
+        ..moveTo(3, -6)
+        ..quadraticBezierTo(6, -10, 9, -6);
+      canvas.drawPath(happyEye, browPaint);
+
+      final grin = Path()
+        ..moveTo(-4.5, 0)
+        ..quadraticBezierTo(0, 5.5, 4.5, 0)
+        ..close();
+      canvas.drawPath(grin, Paint()..color = const Color(0xFFEF4444));
+      canvas.drawPath(grin, outline);
+      return;
+    }
+
+    final eyeIris = Paint()..color = const Color(0xFFD97706);
+    final pupil = Paint()..color = const Color(0xFF1E293B);
+    final highlight = Paint()..color = const Color(0xFFFFFFFF);
+
+    for (final double eyeX in const <double>[-6.0, 6.0]) {
+      canvas.drawOval(
+        Rect.fromCenter(center: Offset(eyeX, -6.5), width: 4.8, height: 4.4),
+        highlight,
+      );
+      canvas.drawCircle(Offset(eyeX, -6.4), 1.9, eyeIris);
+      canvas.drawCircle(Offset(eyeX, -6.4), 0.9, pupil);
+      canvas.drawCircle(Offset(eyeX - 0.7, -7.2), 0.6, highlight);
+    }
+
+    if (sceneState == InuyashaSceneState.searchEmpty) {
+      canvas.drawLine(const Offset(-9, -11), const Offset(-3, -10), browPaint);
+      canvas.drawLine(const Offset(3, -12), const Offset(9, -10.5), browPaint);
+      canvas.drawCircle(
+        const Offset(0, 1.5),
+        1.7,
+        Paint()
+          ..color = const Color(0xFF1E293B)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4,
+      );
+    } else {
+      canvas.drawLine(const Offset(-9, -10.5), const Offset(-3, -9), browPaint);
+      canvas.drawLine(const Offset(9, -10.5), const Offset(3, -9), browPaint);
+      final smirk = Path()
+        ..moveTo(-3.5, 1.0)
+        ..quadraticBezierTo(0, 3.2, 4.0, 0.5);
+      canvas.drawPath(smirk, browPaint);
+    }
+  }
+
+  void _paintContextEffects(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    switch (sceneState) {
+      case InuyashaSceneState.readyToDepart:
+        final leafPaint = Paint()..color = const Color(0xFF10B981);
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(w * 0.24, h * 0.28), width: 7, height: 3.5),
+          leafPaint,
+        );
+        canvas.drawOval(
+          Rect.fromCenter(center: Offset(w * 0.78, h * 0.22), width: 6, height: 3),
+          leafPaint,
+        );
+      case InuyashaSceneState.celebrating:
+        _drawStar(canvas, Offset(w * 0.20, h * 0.22), 6.0, const Color(0xFFF59E0B));
+        _drawStar(canvas, Offset(w * 0.80, h * 0.24), 5.0, const Color(0xFFEF4444));
+        _drawStar(canvas, Offset(w * 0.73, h * 0.44), 4.0, const Color(0xFFF59E0B));
+      case InuyashaSceneState.summitCompleted:
+        _drawStar(canvas, Offset(w * 0.22, h * 0.24), 6.5, const Color(0xFFF59E0B));
+        _drawStar(canvas, Offset(w * 0.78, h * 0.28), 5.5, const Color(0xFFDC2626));
+      case InuyashaSceneState.searchEmpty:
+        final qPaint = Paint()
+          ..color = const Color(0xFF475569)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.2
+          ..strokeCap = StrokeCap.round;
+        final qPath = Path()
+          ..moveTo(w * 0.73, h * 0.26)
+          ..quadraticBezierTo(w * 0.78, h * 0.16, w * 0.82, h * 0.24)
+          ..quadraticBezierTo(w * 0.83, h * 0.30, w * 0.77, h * 0.34)
+          ..lineTo(w * 0.77, h * 0.39);
+        canvas.drawPath(qPath, qPaint);
+        canvas.drawCircle(
+          Offset(w * 0.77, h * 0.45),
+          1.4,
+          Paint()..color = const Color(0xFF475569),
+        );
+    }
+  }
+
+  void _drawStar(Canvas canvas, Offset center, double radius, Color color) {
+    final path = Path();
+    for (int i = 0; i < 8; i++) {
+      final angle = (i * math.pi) / 4;
+      final r = i.isEven ? radius : radius * 0.36;
+      final pt = Offset(
+        center.dx + math.cos(angle) * r,
+        center.dy + math.sin(angle) * r,
+      );
+      if (i == 0) {
+        path.moveTo(pt.dx, pt.dy);
+      } else {
+        path.lineTo(pt.dx, pt.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _InuyashaScenePainter oldDelegate) {
+    return oldDelegate.sceneState != sceneState;
   }
 }
 
@@ -470,9 +1079,7 @@ class _PeakCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        checked
-                            ? '已打卡 · ${dateText ?? ''}'
-                            : '未打卡',
+                        checked ? '已打卡 · ${dateText ?? ''}' : '未打卡',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
