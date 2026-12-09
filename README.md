@@ -1,17 +1,27 @@
-# flutter_application_1
+# Taiwan Minor Peaks Check-in System (台灣小百岳打卡系統)
 
-A new Flutter project.
+A cross-platform **Flutter** application (Android & Web) designed to help hikers track, search, and check in across Taiwan's **100 Minor Peaks (台灣小百岳)**.
+
+## Features
+
+- **Peak Directory:** Browse all 100 Minor Peaks with details on elevation, region, difficulty, and trail info.
+- **Check-in & Progress Tracking:** Mark conquered peaks, track overall completion rates, and save personal hiking logs.
+- **Search & Filter:** Quickly filter peaks by name, region (North, Central, South, East Taiwan), or completion status.
+- **Cross-Platform Support:** Runs smoothly on Android devices (`.apk`) and web browsers.
+
+## Tech Stack
+
+- **Framework:** Flutter & Dart
+- **Platforms:** Android, Web
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
+### Android Installation
+Download the latest `app-release.apk` directly from the **[Releases](https://github.com/vumailung2000-cell/flutter_application_1/releases)** page and install it on your Android device.
 
-A few resources to get you started if this is your first Flutter project:
+### Run Locally
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+1. **Clone the repository:**
+   ```bash
+   git clone [https://github.com/vumailung2000-cell/flutter_application_1.git](https://github.com/vumailung2000-cell/flutter_application_1.git)
+   cd flutter_application_1
